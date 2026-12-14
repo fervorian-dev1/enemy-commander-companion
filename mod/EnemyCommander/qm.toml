@@ -1,5 +1,5 @@
 [manifest]
-version = "0.1.6"
+version = "0.1.7"
 priority = 50
 
 [[patches]]
@@ -43,6 +43,6 @@ pattern = "function spawnMNB2Wave()"
 position = "after"
 times = 1
 payload = '''
-  if EnemyCommander and EnemyCommander.enabled then EnemyCommander.onWave(); return end
+  if EnemyCommander and EnemyCommander.shouldTakeOver() then EnemyCommander.onWave(); return end
 '''
 match_indent = true

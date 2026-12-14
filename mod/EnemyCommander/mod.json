@@ -3,7 +3,7 @@
   "schema_version": 1,
   "id": "enemy_commander",
   "name": "Enemy Commander",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "authors": ["OpenAI"],
   "description": "Remote opponent command mode. Use with a separate classic run and the companion room server.",
   "category": "Gameplay",

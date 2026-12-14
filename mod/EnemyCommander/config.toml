@@ -4,13 +4,13 @@ name = "Enemy Commander"
 id = "enemy_commander"
 title = "Enemy Commander"
 subtitle = "Remote opponent · standalone Classic run"
-description = "Start a fresh Classic run and let a friend command every enemy wave."
+description = "Arm the commander here, then start a fresh Classic survival run. Your friend can control enemy waves once the battlefield is active."
 priority = 90
 on_click = "page:briefing"
 
 [[pages]]
 id = "briefing"
 title = "Enemy Commander"
-content = "Start a fresh Classic run first. Campaign and trench modes are not supported. Create a room in the companion app, approve your friend, then enable remote control here. While enabled, normal enemy waves are replaced by your friend's paid deployments."
-action_label = "Enable remote control"
+content = "Arm Enemy Commander before starting a fresh Classic survival run. After the battlefield appears, start remote control in the companion app. Campaign and trench modes are not supported. Your friend's orders are charged only after the game confirms they spawned."
+action_label = "Arm Enemy Commander"
 action_on_click = "EnemyCommander.toggle"

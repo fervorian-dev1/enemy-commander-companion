@@ -41,6 +41,11 @@ function connectLocal() {
   socket.onmessage = event => onLocalMessage(JSON.parse(event.data));
 }
 function cost() { return units.reduce((sum, unit) => sum + (selected[unit.id] || 0) * unit.cost, 0); }
+function describeCommand(command = {}) {
+  const names = Object.fromEntries(units.map(unit => [unit.id, unit.name]));
+  return Object.entries(command.units || {}).filter(([, count]) => Number(count) > 0)
+    .map(([id, count]) => `${count} × ${names[id] || id}`).join(', ') || 'Enemy force';
+}
 function render() {
   $('#funds').textContent = `${Math.floor(state.funds)} pts`;
   $('#time').textContent = active ? `${Math.floor(state.elapsed / 60)}:${String(Math.floor(state.elapsed % 60)).padStart(2, '0')}` : 'Waiting';
@@ -102,7 +107,11 @@ function attachDataChannel(channel) {
   };
 }
 function onLocalMessage(message) {
-  if (message.type === 'error') { log(message.message); sendPeer({type:'order-rejected', message:message.message}); return; }
+  if (message.type === 'error') {
+    log(message.message);
+    sendPeer({type:'order-rejected', message:message.message});
+    return;
+  }
   if (message.type === 'room') {
     role = 'host';
     roomCode = message.code;
@@ -122,7 +131,18 @@ function onLocalMessage(message) {
   }
   if (message.type === 'direct-order-accepted') {
     sendPeer({type:'order-accepted', state:message.state, command:message.command});
-    log(`Accepted order · lane ${message.command.lane + 1} · ${message.command.cost} pts.`);
+    log(`Order accepted · ${describeCommand(message.command)} · lane ${message.command.lane + 1} · ${message.command.cost} pts. Waiting for the game to confirm deployment…`);
+    return;
+  }
+  if (message.type === 'deployment-result') {
+    const command = message.command || {};
+    const result = {type:'deployment-result', ...message};
+    sendPeer(result);
+    if (message.state) state = {...state, ...message.state};
+    log(message.ok
+      ? `IN GAME: ${message.summary} · lane ${Number(command.lane) + 1}.`
+      : `NOT DEPLOYED: ${message.summary || 'The game did not create the requested units.'} Funds refunded.`);
+    render();
     return;
   }
   if (message.type === 'direct-order-rejected') { sendPeer({type:'order-rejected', message:message.message}); return; }
@@ -151,7 +171,13 @@ function onPeerGuestMessage(message) {
     if (message.state) state = {...state, ...message.state};
     lastDeploy = Date.now();
     selected = {};
-    log(`Order accepted · lane ${message.command.lane + 1}.`);
+    log(`Order accepted by host · ${describeCommand(message.command)} · lane ${message.command.lane + 1}. Waiting for the game…`);
+    render();
+  } else if (message.type === 'deployment-result') {
+    if (message.state) state = {...state, ...message.state};
+    log(message.ok
+      ? `IN GAME: ${message.summary} · lane ${Number(message.command?.lane) + 1}.`
+      : `NOT DEPLOYED: ${message.summary || 'The game did not create the requested units.'} Funds refunded.`);
     render();
   } else if (message.type === 'order-rejected') {
     log(message.message || 'Order rejected.');
@@ -227,7 +253,18 @@ $('#copy-offer').addEventListener('click', () => copyText('#offer-output', 'Offe
 $('#copy-answer').addEventListener('click', () => copyText('#answer-output', 'Answer copied. Send it back to the host.'));
 $('#approve').addEventListener('click', () => { approved = true; sendLocal({type:'approve'}); sendPeer({type:'approved', value:true}); $('#approval').classList.add('hidden'); $('#activate').disabled = false; log('Friend approved. Start the match mode when ready.'); });
 $('#deny').addEventListener('click', () => { sendPeer({type:'approved', value:false}); dataChannel?.close(); $('#approval').classList.add('hidden'); });
-$('#activate').addEventListener('click', () => { active = !active; sendLocal({type:'mode', mode:active ? 'active' : 'waiting'}); sendPeer({type:'state', state:{...state, mode:active ? 'active' : 'waiting'}}); $('#activate').textContent = active ? 'Pause remote control' : 'Start remote control'; });
+$('#activate').addEventListener('click', () => {
+  if (active) {
+    active = false;
+    sendLocal({type:'mode', mode:'waiting'});
+    sendPeer({type:'state', state:{...state, mode:'waiting'}});
+    $('#activate').textContent = 'Start remote control';
+    log('Remote control paused.');
+  } else {
+    sendLocal({type:'mode', mode:'active'});
+    log('Checking that Enemy Commander is enabled in the game…');
+  }
+});
 $('#close-room').addEventListener('click', () => { dataChannel?.close(); peer?.close(); socket?.close(); location.reload(); });
 $('#roster').addEventListener('click', event => { const button=event.target.closest('button[data-id]'); if(!button)return; const unit=units.find(item=>item.id===button.dataset.id);const count=selected[unit.id]||0;if(button.dataset.act==='plus'&&count<unit.max&&cost()+unit.cost<=state.funds)selected[unit.id]=count+1;if(button.dataset.act==='minus'&&count>0){selected[unit.id]=count-1;if(!selected[unit.id])delete selected[unit.id]}render(); });
 $('#lanes').addEventListener('click', event => { const button=event.target.closest('[data-lane]'); if(button){lane=Number(button.dataset.lane);render();} });

@@ -17,10 +17,45 @@ const server = createServer(async (req, res) => {
 const wss = new WebSocketServer({ server, maxPayload: 16_384 });
 const rooms = new Map();
 const commandFile = join(process.env.APPDATA || homedir(), 'mnb', 'EnemyCommander', 'commands.txt');
+const resultFile = join(process.env.APPDATA || homedir(), 'mnb', 'EnemyCommander', 'results.txt');
 let commandId = Date.now();
+let resultOffset = 0;
+const pendingCommands = new Map();
 const send = (ws, data) => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data)); };
 const code = () => { let s=''; for(let i=0;i<6;i++) s += 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[randomInt(32)]; return s; };
 function cleanRoom(room) { if (!room.host && !room.guest) rooms.delete(room.code); }
+async function gameModeEnabled() {
+  try { return (await readFile(join(process.env.APPDATA || homedir(),'mnb','EnemyCommander','mode.txt'),'utf8')).trim()==='on'; }
+  catch { return false; }
+}
+async function classicBattleReady() {
+  try { return (await readFile(join(process.env.APPDATA || homedir(),'mnb','EnemyCommander','battle.txt'),'utf8')).trim()==='ready'; }
+  catch { return false; }
+}
+async function collectGameResults() {
+  let contents;
+  try { contents = await readFile(resultFile, 'utf8'); } catch { return; }
+  if (resultOffset > contents.length) resultOffset = 0;
+  const fresh = contents.slice(resultOffset);
+  resultOffset = contents.length;
+  for (const line of fresh.split(/\r?\n/)) {
+    const match = line.match(/^(\d+)\|(ok|fail)\|(.*)$/);
+    if (!match) continue;
+    const id = Number(match[1]);
+    const pending = pendingCommands.get(id);
+    if (!pending) continue;
+    pendingCommands.delete(id);
+    const ok = match[2] === 'ok';
+    if (!ok) {
+      pending.room.state.funds = Math.min(650, pending.room.state.funds + pending.command.cost);
+      pending.room.state.lastDeploy = pending.previousLastDeploy;
+    }
+    const result = { type:'deployment-result', ok, summary:match[3] || (ok ? 'Enemy units deployed' : 'The game did not create the requested units'), command:pending.command, state:pending.room.state };
+    send(pending.room.host, {type:'deployment-result', ...result});
+    send(pending.room.guest, {type:'deployment-result', ...result});
+  }
+}
+setInterval(() => { collectGameResults().catch(error => console.error('Could not read game deployment results:', error)); }, 300).unref();
 setInterval(() => {
   for (const room of rooms.values()) {
     if (room.state.mode !== 'active') continue;
@@ -50,7 +85,11 @@ wss.on('connection', ws => {
     if(m.type==='approve' && ws.role==='host') { room.approved=true; send(room.guest,{type:'approved',value:true}); return; }
     if(m.type==='deny' && ws.role==='host') { send(room.guest,{type:'approved',value:false}); room.guest.close(); room.guest=null; room.approved=false; return; }
     if(m.type==='state' && ws.role==='host') { room.state={...room.state,...m.state}; send(room.guest,{type:'state',state:room.state}); return; }
-    if(m.type==='mode' && ws.role==='host') { room.state.mode=m.mode==='active'?'active':'waiting'; send(ws,{type:'state',state:room.state}); send(room.guest,{type:'state',state:room.state}); return; }
+    if(m.type==='mode' && ws.role==='host') {
+      if(m.mode==='active' && !await gameModeEnabled()) return send(ws,{type:'error',message:'Arm Enemy Commander in the game first, then start a fresh Classic survival run. Remote control can only start once that battle is active.'});
+      if(m.mode==='active' && !await classicBattleReady()) return send(ws,{type:'error',message:'The Enemy Commander mod is armed, but no active Classic survival battle is ready yet. Start a fresh Classic run, wait for the battlefield, then try again.'});
+      room.state.mode=m.mode==='active'?'active':'waiting'; send(ws,{type:'state',state:room.state}); send(room.guest,{type:'state',state:room.state}); return;
+    }
     if((m.type==='deploy' && ws.role==='guest') || (m.type==='direct-deploy' && ws.role==='host')) {
       if(!room.approved || room.state.mode!=='active') return send(ws,{type:'error',message:'Host has not started Enemy Commander mode'});
       const command=m.command||{};
@@ -63,9 +102,11 @@ wss.on('connection', ws => {
       const prices={rifle:55,storm:95,sniper:110,mg:125,mortar:145,sapper:100,halftrack:185,tank:260,smoke:70,feint:65};
       const cost=Object.entries(units).reduce((sum,[kind,count])=>sum+prices[kind]*count,0);
       const now=Date.now();
-      let modeOn=false; try { modeOn=(await readFile(join(process.env.APPDATA || homedir(),'mnb','EnemyCommander','mode.txt'),'utf8')).trim()==='on'; } catch {}
+      const modeOn=await gameModeEnabled();
       if(!modeOn) return send(ws,{type:'error',message:'Enable remote control in the in-game Enemy Commander menu first'});
+      if(!await classicBattleReady()) return send(ws,{type:'error',message:'The game is not in an active Classic survival battle. The order was not charged.'});
       if(!total||cost>room.state.funds||now-(room.state.lastDeploy||0)<30000) return send(ws,{type:'error',message:'Order rejected: budget or deployment cooldown'});
+      const previousLastDeploy=room.state.lastDeploy||0;
       room.state.funds-=cost; room.state.lastDeploy=now;
       const lane=Math.max(0,Math.min(4,Number(command.lane)||0));
       const mapped={...units}; if(mapped.storm){mapped.elite=(mapped.elite||0)+mapped.storm;delete mapped.storm;}
@@ -73,6 +114,7 @@ wss.on('connection', ws => {
       await mkdir(join(process.env.APPDATA || homedir(),'mnb','EnemyCommander'),{recursive:true});
       await appendFile(commandFile,`${++commandId}|${lane}|${payload}\n`,'utf8');
       const acceptedCommand={...command,units,cost,lane,id:commandId};
+      pendingCommands.set(commandId, {room, command:acceptedCommand, previousLastDeploy});
       if(ws.role==='host') send(ws,{type:'direct-order-accepted',command:acceptedCommand,state:room.state});
       else { send(room.host,{type:'command',command:acceptedCommand}); send(ws,{type:'order-accepted',state:room.state}); send(ws,{type:'state',state:room.state}); }
       send(room.host,{type:'state',state:room.state});

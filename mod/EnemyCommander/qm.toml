@@ -1,0 +1,48 @@
+[manifest]
+version = "0.1.6"
+priority = 50
+
+[[patches]]
+[patches.module]
+id = "enemy_commander:module"
+source = "enemy_commander.lua"
+name = "includes/enemy_commander"
+before = "main.lua"
+
+[[patches]]
+[patches.pattern]
+id = "enemy_commander:require"
+target = "main.lua"
+pattern = 'require "includes/directives"'
+position = "after"
+payload = 'EnemyCommander = require "includes/enemy_commander"'
+
+[[patches]]
+[patches.pattern]
+id = "enemy_commander:update"
+target = "main.lua"
+pattern = '''
+if(pause == 0) then
+runTime0(dt)
+'''
+position = "at"
+times = 1
+payload = '''
+if(pause == 0) then
+  if EnemyCommander then EnemyCommander.update(dt) end
+  runTime0(dt)
+'''
+match_indent = true
+apply_as = "edits"
+
+[[patches]]
+[patches.pattern]
+id = "enemy_commander:manual_wave"
+target = "includes/mnb2.lua"
+pattern = "function spawnMNB2Wave()"
+position = "after"
+times = 1
+payload = '''
+  if EnemyCommander and EnemyCommander.enabled then EnemyCommander.onWave(); return end
+'''
+match_indent = true

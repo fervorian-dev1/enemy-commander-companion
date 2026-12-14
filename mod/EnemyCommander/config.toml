@@ -1,0 +1,16 @@
+name = "Enemy Commander"
+
+[[modes]]
+id = "enemy_commander"
+title = "Enemy Commander"
+subtitle = "Remote opponent · standalone Classic run"
+description = "Start a fresh Classic run and let a friend command every enemy wave."
+priority = 90
+on_click = "page:briefing"
+
+[[pages]]
+id = "briefing"
+title = "Enemy Commander"
+content = "Start a fresh Classic run first. Campaign and trench modes are not supported. Create a room in the companion app, approve your friend, then enable remote control here. While enabled, normal enemy waves are replaced by your friend's paid deployments."
+action_label = "Enable remote control"
+action_on_click = "EnemyCommander.toggle"

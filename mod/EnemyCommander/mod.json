@@ -1,0 +1,12 @@
+{
+  "$schema": "https://gamiseus.github.io/schemas/mod.schema.json",
+  "schema_version": 1,
+  "id": "enemy_commander",
+  "name": "Enemy Commander",
+  "version": "0.1.6",
+  "authors": ["OpenAI"],
+  "description": "Remote opponent command mode. Use with a separate classic run and the companion room server.",
+  "category": "Gameplay",
+  "game_version": ">=0.5.3",
+  "qm_features": ["vehicles"]
+}

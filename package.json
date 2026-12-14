@@ -1,0 +1,42 @@
+{
+  "name": "mud-and-blood-enemy-commander",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "desktop": "electron .",
+    "package:windows": "electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "main": "desktop/main.cjs",
+  "productName": "Enemy Commander Companion",
+  "build": {
+    "appId": "com.enemycommander.mnb",
+    "asar": true,
+    "files": [
+      "desktop/**/*",
+      "server.mjs",
+      "index.html",
+      "app.js",
+      "style.css",
+      "node_modules/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "artifactName": "Enemy-Commander-Companion-${version}.${ext}"
+    },
+    "directories": {
+      "output": "release"
+    }
+  }
+}
